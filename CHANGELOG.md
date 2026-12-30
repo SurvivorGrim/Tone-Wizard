@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.2.0
+- Main menu: new preset, edit a preset, check the pedal's settings, rigs, updates, AI model.
+- Edit presets you already have: made here, on the pedal (Linux with fretwire) or a .hlx file from HX Edit. Only what you change is written; everything else in the preset stays as it was.
+- Check my HX Stomp's settings: points out input, output, loop, volume and Global EQ settings that do not suit your rig, and where to find them.
+- Looks for a new version and a newer AI model file once a day. Nothing is installed without a yes.
+- The installer has a menu: install, update, change the AI model, remove.
+
+## 0.1.1
+- Arrow keys, Home and End work while typing.
+- You can answer "Write it to the pedal?" with a change. Tone Wizard says so when the pedal has an older version.
+- Standing on another snapshot no longer counts as unsaved edits.
+- Lighter versions of the same amp are used before effects are left out. Long requests for several snapshots work; sounds can change places.
+- `name` renames a preset. "Artist - Song" works as well as "Song - Artist".
+
+## 0.1.0
+- First version.
