@@ -364,13 +364,28 @@ class UpdateTests(unittest.TestCase):
     def test_check(self):
         m = updates.models_conf(os.path.dirname(HERE))[0]
         tree = json.dumps([{"path": m["file"], "lfs": {"oid": "new", "size": 5}}]).encode()
+        p = mock.patch.object(pedal, "program", lambda: None)
+        p.start()
+        self.addCleanup(p.stop)
         with mock.patch.object(updates, "_repo_file", lambda p: "9.0.0"), mock.patch.object(updates, "_get", lambda u: tree):
             r = updates.check("0.1.0", m["file"])
             self.assertEqual((r["app"]["version"], r["model"]["sha"]), ("9.0.0", "new"))
-            self.assertEqual(updates.check("9.0.0", m["file"], "new"), {"app": None, "model": None, "error": ""})
+            self.assertEqual(updates.check("9.0.0", m["file"], "new"), {"app": None, "model": None, "fretwire": None, "error": ""})
         with mock.patch.object(updates, "_get", side_effect=OSError("offline")):
             r = updates.check("0.1.0", m["file"])
             self.assertTrue(r["error"] and not r["app"] and not r["model"])
+
+    def test_fretwire(self):
+        for said, want in (("12:00 INFO fretwire: starting\nfretwire 0.10.0 is available (this is 0.6.3): https://x.org/r\n  system package - do this\n", ("0.10.0", "0.6.3", "https://x.org/r", True)),
+                           ("fretwire 0.6.3 is the latest release (this is 0.6.3, system package)\n", ("0.6.3", "0.6.3", "https://github.com/john-baxter-dev/fretwire/releases", False)),
+                           ("fretwire ? is the latest release (this is 0.6.3, x)", None), ("error: unrecognized subcommand 'check-update'", None)):
+            with mock.patch.object(pedal, "program", lambda: "fretwire"), mock.patch.object(pedal, "_run", lambda *a, **k: said):
+                f = updates.fretwire()
+            self.assertEqual(f and (f["version"], f["have"], f["url"], updates.newer(f)), want)
+            day = app.time.strftime("%Y-%m-%d")
+            self.assertEqual(updates.Background({"updates": {"day": day, "fretwire": f}}, "0.2.0", None).line(), "fretwire 0.10.0" if want and want[3] else "")
+        with mock.patch.object(pedal, "program", lambda: "fretwire"), mock.patch.object(pedal, "_run", side_effect=pedal.PedalError("slow")):
+            self.assertIsNone(updates.fretwire())
 
     def test_a_broken_download_is_refused(self):
         root, v = os.path.dirname(HERE), open(os.path.join(os.path.dirname(HERE), "VERSION")).read().strip()

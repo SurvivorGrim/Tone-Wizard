@@ -90,7 +90,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 
 ![Settings that suit your rig](docs/settings.png)
 
-**Updates** (menu 5). Once a day it looks for a new version. It never installs anything without asking.
+**Updates** (menu 5). Once a day it looks for a new Tone Wizard, a newer file of your AI model, and a new fretwire if you use it. It never installs anything without asking; fretwire you install yourself.
 
 **Words to type while you work on a preset**
 
@@ -115,7 +115,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 
 ## Privacy
 
-Your rig, your presets and what you type stay on your computer. If you allow web searches, only song, artist and gear names go to DuckDuckGo and the pages it finds. The update check only downloads a version number from GitHub and a file list from Hugging Face. Start it with `--offline` to use no internet at all, or set `"check_updates": false` in `config.json`.
+Your rig, your presets and what you type stay on your computer. If you allow web searches, only song, artist and gear names go to DuckDuckGo and the pages it finds. The update check only downloads a version number from GitHub and a file list from Hugging Face; fretwire asks GitHub for its own version number. Start it with `--offline` to use no internet at all, or set `"check_updates": false` in `config.json`.
 
 ## For tinkerers
 

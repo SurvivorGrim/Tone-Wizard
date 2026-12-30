@@ -580,10 +580,15 @@ def update_menu(engine, back):
     else:
         back.found = dict(found, day=time.strftime("%Y-%m-%d"))
         config(updates=back.found)
-    if not found["app"] and not found["model"]:
+    f = found["fretwire"]
+    if not found["app"] and not found["model"] and not updates.newer(f):
         if not found["error"]:
-            ui.ok("Tone Wizard %s and your AI model are up to date." % version)
+            ui.ok("Tone Wizard %s%s and your AI model are up to date." % (version, ", fretwire %s" % f["have"] if f else ""))
         return False
+    if updates.newer(f):                       # first, because installing Tone Wizard restarts it
+        ui.say("%sfretwire %s%s is out (you have %s). It is the program that writes to your pedal. It is not part of Tone Wizard, so you install it yourself: %s" % (
+            ui.GOLD, f["version"], ui.R, f["have"], f["url"]))
+        ui.info("Tone Wizard was tested with fretwire %s. If everything works, there is no hurry." % updates.FRETWIRE)
     if found["app"]:
         ui.say("%sTone Wizard %s%s is out (you have %s)." % (ui.GOLD, found["app"]["version"], ui.R, version))
         for l in found["app"]["notes"].splitlines()[:12]:

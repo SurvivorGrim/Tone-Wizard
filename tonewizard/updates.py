@@ -1,4 +1,5 @@
 """Look for a newer Tone Wizard on GitHub and a newer file of the installed AI model on Hugging Face.
+fretwire, if it is there, looks for its own new version; the player installs that one.
 
 Once a day, in the background, and silent when there is no internet. Nothing is installed without a yes.
 """
@@ -15,12 +16,13 @@ import time
 import urllib.request
 import zipfile
 
-from . import ui
+from . import pedal, ui
 
 REPO = "SurvivorGrim/Tone-Wizard"
 BRANCH = "main"                        # pushing a higher VERSION to this branch is a new version
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": "ToneWizard-updater"}
+FRETWIRE = "0.6.3"                     # the version Tone Wizard is tested with
 
 
 def _get(url, timeout=8):
@@ -57,9 +59,25 @@ def models_conf(folder=APP):
     return rows
 
 
+def fretwire():
+    """{"version": newest, "have": installed, "url": page}. None if it is not installed or does not say."""
+    if not pedal.program():
+        return None
+    try:
+        said = pedal._run("check-update", timeout=15, check=False)
+    except (OSError, pedal.PedalError):
+        return None
+    m = re.search(r"^fretwire (\S+) is (?:available|the latest release) \(this is ([\d.]+)[^)]*\)(?:: (https://\S+))?", said, re.M)
+    return {"version": m[1], "have": m[2], "url": m[3] or "https://github.com/john-baxter-dev/fretwire/releases"} if m and number(m[1]) and number(m[2]) else None
+
+
+def newer(f):
+    return bool(f) and number(f["version"]) > number(f["have"])
+
+
 def check(version, model, model_sha=""):
-    """{"app": None or {...}, "model": None or {...}, "error": text}"""
-    out = {"app": None, "model": None, "error": ""}
+    """{"app": None or {...}, "model": None or {...}, "fretwire": None or {...}, "error": text}"""
+    out = {"app": None, "model": None, "fretwire": fretwire(), "error": ""}
     try:
         new = _repo_file("VERSION").strip()
         if number(new) and number(new) > (number(version) or (0, 0, 0)):
@@ -100,8 +118,9 @@ class Background:
         threading.Thread(target=run, daemon=True).start()
 
     def line(self):
-        a, m = self.found.get("app"), self.found.get("model")
-        return " and ".join(x for x in ("Tone Wizard %s" % a["version"] if a else "", "a newer AI model file" if m else "") if x)
+        a, m, f = self.found.get("app"), self.found.get("model"), self.found.get("fretwire")
+        return " and ".join(x for x in ("Tone Wizard %s" % a["version"] if a else "", "a newer AI model file" if m else "",
+                                       "fretwire %s" % f["version"] if newer(f) else "") if x)
 
 
 def install_app(home, version):

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.5
+- The update check also tells you when there is a new version of fretwire, the program that writes to the pedal.
+
 ## 0.2.4
 - The settings check offers to change each setting to what suits your rig, and explains why. It changes only what you say yes to, and reads it back from the pedal.
 - It sees whether the Global EQ is on.
