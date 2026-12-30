@@ -17,7 +17,7 @@ import zipfile
 
 from . import ui
 
-REPO = "SurvivorGrim/tone-wizard"
+REPO = "SurvivorGrim/Tone-Wizard"
 BRANCH = "main"                        # pushing a higher VERSION to this branch is a new version
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = {"User-Agent": "ToneWizard-updater"}

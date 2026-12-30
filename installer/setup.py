@@ -482,7 +482,8 @@ def main():
         home = a.dir or (default if a.quick else ui.ask("Folder", default))
         home = os.path.abspath(os.path.expanduser(home))
         inside = os.path.normcase(home + os.sep).startswith(os.path.normcase(os.path.abspath(REPO) + os.sep))
-        used = os.path.isdir(home) and os.listdir(home) and not any(os.path.exists(os.path.join(home, x)) for x in ("app", "models", "engine"))
+        inside_it = set(os.listdir(home)) if os.path.isdir(home) else set()       # rigs and presets kept from before are welcome
+        used = inside_it - {"gear", "presets", "backups"} and not inside_it & {"app", "models", "engine"}
         try:
             if inside:
                 raise OSError("that is the installer's own folder; pick another one")

@@ -1,64 +1,124 @@
 # Tone Wizard
 
-Name a song. Get an HX Stomp preset with three snapshots, made for *your* guitar and *your* speakers. Then talk to it: "the lead is too fizzy", "more delay on the intro", "try a Vox for the clean".
+**Name a song. Get an HX Stomp preset with three snapshots, made for *your* guitar and *your* speakers.**
+Then just talk to it: "the lead is too fizzy", "more delay on the intro", "try a Vox for the clean".
 
 The AI runs on your own computer. No account, no subscription, no cloud.
 
+![Tone Wizard's main menu](docs/menu.png)
+
+**Jump to:** [Install on Windows](#install-on-windows) · [Install on Linux](#install-on-linux) · [Your first preset](#your-first-preset) · [Put it on the pedal](#put-it-on-the-pedal) · [Everything else it can do](#everything-else-it-can-do) · [Problems](#problems)
+
+## What you need
+
+- A regular **HX Stomp** with firmware 3.7 or newer. Other Helix devices are not supported yet.
+- A 64-bit PC with Windows 10 / 11 or Linux and at least 8 GB of memory. A graphics card makes it much faster but is not required.
+- 5 to 25 GB of free disk space, depending on the AI model you pick.
+- On Windows: Line 6's free **HX Edit**, to load the presets.
+
+> This is an early version. It works on Linux; Windows has had little testing so far. Make a backup in HX Edit first (File > Create Backup).
+
+## Install on Windows
+
+1. At the top of this page click the green **Code** button, then **Download ZIP**.
+2. Right-click the downloaded file, choose **Extract All**, and open the new folder.
+3. Double-click **install.bat**. If Windows shows a blue "protected your PC" window, click **More info**, then **Run anyway**.
+4. Choose **1**. The installer looks at your computer, picks the AI model that fits, and downloads everything.
+
+Afterwards you start it with the **Tone Wizard** shortcut on your desktop.
+
+## Install on Linux
+
 ```
-                    /\
-                   /  \            *        .
-                  / *  \      .         *
-                 /   *  \          ___
-                /  *     \       .'   '.    *
-            ___/__________\___   | (o)  |
-           '-----.______.-----'  |  |   |
+git clone https://github.com/SurvivorGrim/Tone-Wizard.git
+cd Tone-Wizard
+./install.sh
 ```
 
-## What it does
+Choose **1**. Afterwards, start it from your app menu or type `tone-wizard`. Do not use `sudo`.
 
-1. **Learns your rig once.** Guitar, pickups, amp, cab or headphones, compressor and other gear. It looks up how each one colours the sound and corrects every preset for it. Save as many rigs as you like.
-2. **Asks for the slot and the song**, then searches the web for what the record used. It tells you what is documented, what a website claims, and what is its own guess.
-3. **Builds the preset**: up to two amps, drive, EQ, delay, reverb and so on, with three snapshots for the sounds the song needs. It always fits the pedal's DSP. The main output is always centre, 0 dB, unless you ask for something else.
-4. **Tweaks it with you** in plain language. Every version is kept, and `undo` takes back the last change. You can type a remark at any question, even at "Write it to the pedal?". `name My Song` renames the preset.
+## Picking an AI model
 
-5. **Edits presets you already have**: ones it made, any preset on your pedal (Linux with fretwire), or a `.hlx` file exported from HX Edit. It turns knobs, switches blocks, and renames or reorders snapshots. Only what you change is written; it does not add or swap blocks in presets it did not make.
-6. **Checks your HX Stomp's settings** against your rig, for example an input level that does not suit your pickups, and tells you where to find each one. Without a USB connection it shows a checklist instead.
+Choose **2** in the installer if you want to pick the model yourself. It shows how big each one is and how fast it should be on your computer:
 
-## Install
+![The installer shows size and speed of each AI model](docs/install.png)
 
-You need a 64-bit PC with 8 GB of memory or more. A graphics card makes it much faster but is not required.
+You can change it later in the main menu. If a download stops, run the installer again; it continues where it was.
 
-**Windows 10 / 11:** download this project (Code > Download ZIP), unzip it, double-click `install.bat`.
+## Your first preset
 
-**Linux:** download and unzip it (or `git clone`), then run `bash install.sh`.
+### 1. Tell it about your rig (once)
 
-The installer looks at your hardware, recommends an AI model, shows the download size and expected speed of each, and lets you choose. It asks where to put everything; the default is a `ToneWizard` folder in your home folder. Downloads are checked and continue where they stopped. Run it again for a menu: update, change the AI model, or remove Tone Wizard.
+Answer a few questions about your guitar, your pickups and what the pedal is plugged into. It looks up how your gear sounds and corrects every preset for it. You can save several rigs.
 
-| Model | Download | Good for |
-|---|---|---|
-| Qwen3.6 35B-A3B | 22.4 GB | best results; graphics card plus 32 GB of memory in total |
-| Qwen3.6 35B-A3B, compact | 13.2 GB | 8 GB graphics card and 16 GB of memory |
-| Qwen3.5 9B | 6.0 GB | 8 to 12 GB graphics card |
-| Qwen3.5 4B | 2.9 GB | laptops |
+![Setting up a rig](docs/rig.png)
 
-Once a day it looks for a new version and a newer AI model file. It never installs anything without asking; choose **Updates** in the menu to do it.
+### 2. Name a song
 
-## Getting the preset onto the pedal
+Choose **1** in the menu. Type the preset slot (like `05A`), the song and the artist. It searches for the gear used on the record and tells you how sure it is about each piece:
 
-- **Windows, or Linux without fretwire:** Tone Wizard saves a `.hlx` file and tells you where. Open HX Edit, click the slot, choose File > Import and pick the file.
-- **Linux with [fretwire](https://github.com/john-baxter-dev/fretwire):** it can write to the pedal over USB. It asks first, backs up all your presets the first time, keeps a copy of what was in the slot, reads everything back, and saves only if it all matches.
+![Naming a song and what it found](docs/song.png)
 
-Turn your volume down before you load a new preset.
+### 3. Get your preset
 
-## Good to know
+Three snapshots, with every knob. At the bottom you see where the file is.
 
-- It is made for the regular **HX Stomp** on firmware 3.7 or newer. Other Helix devices are not supported yet.
-- It gets you close, not perfect. Your ears and the chat do the rest. Research can be wrong, and small models know less than large ones.
-- Real guitar cab: it leaves out cab simulation. Headphones, monitors or FRFR: it adds a matching cab.
-- **Privacy:** if you allow web searches, only song, artist and gear names go to DuckDuckGo and the pages it finds. The update check only downloads a version number from GitHub and a file list from Hugging Face. Start it with `--offline` to use no internet at all, or set `"check_updates": false` in `config.json`.
+![A finished preset](docs/preset.png)
+
+### 4. Play it, then talk to it
+
+Say what you hear in your own words. Every version is kept, and `undo` takes back the last change.
+
+![Changing the preset by talking](docs/tweak.png)
+
+## Put it on the pedal
+
+**Turn your volume down before you load a new preset.**
+
+**With HX Edit (Windows):**
+1. Connect the pedal with USB and open HX Edit.
+2. Click the slot you want.
+3. Choose **File > Import** and pick the `.hlx` file that Tone Wizard named.
+
+**Straight over USB (Linux):** install the free program [fretwire](https://github.com/john-baxter-dev/fretwire). Tone Wizard then writes to the pedal itself. It asks first, backs up all your presets the first time, and saves only if everything reads back correctly.
+
+## Everything else it can do
+
+**Edit a preset you already have** (menu 2). One it made, a `.hlx` file you exported from HX Edit, or, on Linux with fretwire, any preset on your pedal. It turns knobs, switches blocks, and renames or reorders snapshots. Only what you change is written. It does not add or swap blocks in presets it did not make.
+
+**Check your HX Stomp's settings** (menu 3). Wrong input or output levels make every preset sound bad. It tells you what suits your rig and where to find it on the pedal:
+
+![Settings that suit your rig](docs/settings.png)
+
+**Updates** (menu 5). Once a day it looks for a new version. It never installs anything without asking.
+
+**Words to type while you work on a preset**
+
+| Word | What it does |
+|---|---|
+| `show` | all knobs, per snapshot |
+| `undo` | take back the last change |
+| `send` | put it on the pedal |
+| `file` | where the preset file is |
+| `name My Song` | rename the preset |
+| `new` / `open` | another song / another preset |
+| `menu` / `quit` | main menu / leave; everything is saved |
+
+## Problems
+
+- **It sounds thin or weak.** Run the settings check (menu 3). For most guitars, Input Level must be "Inst".
+- **It does not sound like the record.** Tell it what is off. It gets you close, not perfect, and what it finds on the web can be wrong.
+- **An effect is missing.** The pedal has limited room. Ask for it ("add a reverb") and it makes space.
+- **It is slow.** Pick a smaller AI model (menu 6).
+- **Something broke.** Run the installer again and choose Repair.
+- **Remove it.** Run the installer again and choose Remove. It asks whether to keep your rigs and presets.
+
+## Privacy
+
+Your rig, your presets and what you type stay on your computer. If you allow web searches, only song, artist and gear names go to DuckDuckGo and the pages it finds. The update check only downloads a version number from GitHub and a file list from Hugging Face. Start it with `--offline` to use no internet at all, or set `"check_updates": false` in `config.json`.
 
 ## For tinkerers
 
-`python3 -m unittest discover tests` (or `bash tests/run.sh`, all at once) runs the tests without a pedal, AI or internet. `tools/try_songs.py` and `tools/try_tweaks.py` compare AI models. `tools/build_catalog.py` rebuilds the model list from your own HX Edit install.
+`bash tests/run.sh` runs the tests without a pedal, AI or internet. `tools/try_songs.py` and `tools/try_tweaks.py` compare AI models. `tools/build_catalog.py` rebuilds the model lists from your own HX Edit install.
 
 Tone Wizard is not connected to Line 6 or Yamaha Guitar Group. HX Stomp, Helix and all amp and pedal names are trademarks of their owners and only describe the sounds. The AI engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT); the models are Qwen (Apache 2.0).

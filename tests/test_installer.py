@@ -67,6 +67,8 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.home)), ["backups", "gear", "presets"])
         self.assertTrue(os.path.exists(rig))
         self.assertIsNone(setup.installed())
+        self.assertEqual(self.run_setup(answers=["2", "4", self.home]), 0)                 # and back again, into the same folder
+        self.assertTrue(os.path.exists(rig))
 
     def test_update_from_the_app(self):
         self.assertEqual(self.run_setup("--yes", "--dir", self.home, "--model", "tiny"), 0)

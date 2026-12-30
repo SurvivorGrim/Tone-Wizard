@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+- Installing again into a folder with kept rigs and presets works.
+- README with a step-by-step guide and pictures.
+
 ## 0.2.0
 - Main menu: new preset, edit a preset, check the pedal's settings, rigs, updates, AI model.
 - Edit presets you already have: made here, on the pedal (Linux with fretwire) or a .hlx file from HX Edit. Only what you change is written; everything else in the preset stays as it was.
