@@ -6,10 +6,7 @@ import sys
 import threading
 import time
 
-try:
-    import readline                    # arrow keys, Home / End and earlier answers while typing
-except ImportError:                    # Windows consoles do this by themselves
-    readline = None
+from . import lineedit
 
 if os.name == "nt":
     os.system("")                      # switches the Windows console to colour mode
@@ -113,7 +110,7 @@ def ask(q, default=""):
     d = " %s[%s]%s" % (DIM, default, R) if default else ""
     out("  %s%s%s%s" % (B, q, R, d))
     try:
-        a = input("  > ")              # a plain prompt: colours in it would confuse the line editor
+        a = lineedit.read("  > ") if lineedit.usable() else input("  > ")
     except EOFError:
         raise KeyboardInterrupt
     return clean(a) or default

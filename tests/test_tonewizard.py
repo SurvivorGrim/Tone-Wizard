@@ -507,6 +507,16 @@ class PedalTests(unittest.TestCase):
             self.assertEqual(app.check_settings({"pickups": "passive", "feeds": app.FEEDS[0]}, quiet=True), [])
         self.assertEqual(c.call_args_list[0][1], {"quiet": True})
 
+    def test_a_new_install_knows_the_saved_rig(self):
+        os.makedirs(os.path.join(self.d, "gear"))
+        app.save_json(os.path.join(self.d, "gear", "My rig.json"), {"name": "My rig", "bias": {}, "feeds": app.FEEDS[0], "pickups": "Humbuckers, passive",
+                                                                    "notes": {"sources": ["https://example.com"]}})
+        app.save_json(os.path.join(self.d, "config.json"), {"model": "m", "engine": "e", "check_updates": False})
+        with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: "no pedal"), mock.patch.object(sys, "argv", ["tonewizard"]), \
+                mock.patch("builtins.input", side_effect=["7"]) as typed:
+            self.assertEqual(app.main(), 0)                                # straight to the main menu
+            self.assertEqual((app.config()["gear"], app.config()["web"], typed.call_count), ("My rig", True, 1))
+
     def test_hand_made_changes_are_not_overwritten_silently(self):
         s, _ = self.talk(["y"], [])
         pedal._run("set", "--", 4, 0, 0.9)

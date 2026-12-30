@@ -70,6 +70,36 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.run_setup(answers=["2", "4", self.home]), 0)                 # and back again, into the same folder
         self.assertTrue(os.path.exists(rig))
 
+    def leftovers(self, folder):
+        """What an earlier install leaves behind when it is removed and the player keeps everything"""
+        for f, t in (("gear/My Rig.json", "{}"), ("presets/01A Song/session.json", "{}"), ("config.json", '{"web": true, "gear": "My Rig"}')):
+            os.makedirs(os.path.dirname(os.path.join(folder, f)), exist_ok=True)
+            with open(os.path.join(folder, f), "w") as h:
+                h.write(t)
+
+    def test_answers_survive_a_removal(self):
+        self.assertEqual(self.run_setup(answers=["2", "4", self.home]), 0)
+        self.leftovers(self.home)
+        setup.write_config(self.home, model="x.gguf", engine="linux-cpu")
+        self.assertEqual(self.run_setup(answers=["4", "y", "y"]), setup.DONE)
+        self.assertEqual(self.config(), {"web": True, "gear": "My Rig"})
+        self.assertEqual(self.run_setup(answers=["1"]), 0)                                 # recommended: straight back into that folder
+        self.assertEqual(setup.installed(), self.home)
+        self.assertEqual((self.config()["web"], self.config()["gear"]), (True, "My Rig"))
+
+    def test_rigs_come_along_to_another_folder(self):
+        old = os.path.join(self.d, "ToneWizard")
+        self.leftovers(old)
+        os.makedirs(os.path.join(self.home, "gear"))
+        with open(os.path.join(self.home, "gear", "Other.json"), "w") as f:
+            f.write("{}")
+        self.assertEqual(self.run_setup(answers=["2", "4", self.home, "y"]), 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, "gear"))), ["My Rig.json", "Other.json"])
+        self.assertTrue(os.path.isfile(os.path.join(self.home, "presets", "01A Song", "session.json")))
+        self.assertEqual(self.config()["gear"], "My Rig")
+        self.assertIn("4B", self.config()["model"])
+        self.assertTrue(os.path.isfile(os.path.join(old, "gear", "My Rig.json")))
+
     def test_update_from_the_app(self):
         self.assertEqual(self.run_setup("--yes", "--dir", self.home, "--model", "tiny"), 0)
         self.assertEqual(self.run_setup("--app-only", "--dir", self.home), 0)

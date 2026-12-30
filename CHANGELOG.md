@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+- Up and Down move between the lines of what you are typing. With nothing typed yet they bring back earlier answers. Pasted text with line breaks stays one answer.
+- Installing again uses the rigs, presets and answers you already have, also from another folder, and does not ask the first-time questions again.
+
 ## 0.2.2
 - The installer asks again when the folder is not a whole path.
 

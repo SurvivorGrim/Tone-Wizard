@@ -137,6 +137,9 @@ def pick_gear(engine, online, force_menu=False):
     if not have:
         return new_gear(engine, online)
     last = load_json(path("config.json"), {}).get("gear")
+    if len(have) == 1 and not force_menu:
+        ui.info("Welcome back. I use your rig \"%s\"." % have[0]["name"])
+        return have[0]
     names = [g["name"] for g in have]
     ui.say("Which rig are you playing today?")
     i = ui.choose("Rig", names + ["Add a new rig"], names.index(last) + 1 if last in names else 1)
@@ -147,6 +150,8 @@ def pick_gear(engine, online, force_menu=False):
 class Session:
     def __init__(self, folder, d):
         self.folder, self.d = folder, d
+        if d.get("hlx"):                   # the whole Tone Wizard folder may have moved
+            d["hlx"] = os.path.join(folder, re.split(r"[\\/]", d["hlx"])[-1])
         self.said = ""                     # a remark typed where a yes or no was expected; the chat takes it from here
 
     file = property(lambda s: os.path.join(s.folder, "session.json"))
@@ -485,7 +490,7 @@ def chat(engine, gear, online, s=None):
             elif cmd == "open":
                 s = edit_existing() or s
             elif cmd == "gear":
-                gear = pick_gear(engine, online)
+                gear = pick_gear(engine, online, force_menu=True)
                 save_json(path("config.json"), dict(load_json(path("config.json"), {}), gear=gear["name"]))
                 show_gear(gear)
                 ui.info("Used for new presets. The one that is open stays as it is.")
@@ -607,7 +612,7 @@ def menu(engine, gear, online, back, notices):
         check_settings(gear)
         notices.clear()
     elif pick == "gear":
-        gear = pick_gear(engine, online)
+        gear = pick_gear(engine, online, force_menu=True)
         config(gear=gear["name"])
         show_gear(gear)
     elif pick == "updates":
@@ -618,6 +623,13 @@ def menu(engine, gear, online, back, notices):
         if subprocess.call([sys.executable, "-I", "-B", "-X", "utf8", setup, "--models-only", "--dir", HOME]) == 0:
             engine.use(path("models", os.path.basename(config()["model"])))
     return gear
+
+
+def looked_up_before():
+    """A saved rig with web sources: the player said yes to web searches in an earlier install."""
+    d = path("gear")
+    rigs = [load_json(os.path.join(d, f)) for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith(".json")]
+    return any(isinstance(g, dict) and (g.get("notes") or {}).get("sources") for g in rigs)
 
 
 def load_gear(name):
@@ -643,6 +655,8 @@ def main():
     engine = Engine(path("engine", cfg.get("engine") or hw.scan()["engine"]), path("models", os.path.basename(model)), path("engine.log"))
     restart = False
     try:
+        if "web" not in cfg and looked_up_before():
+            cfg = config(web=True)
         if "web" not in cfg and not a.offline:
             ui.say("To find out what gear a record used, I can search the web. Only song, artist and gear names are sent (to DuckDuckGo and the pages it finds). "
                    "The AI itself always runs on this computer.")

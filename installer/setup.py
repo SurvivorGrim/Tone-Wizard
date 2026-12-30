@@ -26,6 +26,7 @@ sys.path.insert(0, REPO)
 from tonewizard import hw, ui  # noqa: E402
 
 IS_WIN = os.name == "nt"
+KEEP = ("gear", "presets", "backups")  # the player's own things
 DONE = 3                               # exit code for "nothing went wrong, but do not offer to start Tone Wizard"
 UA = {"User-Agent": "ToneWizard-installer"}
 LLAMA_TAG = "b12651"                   # llama.cpp release; checksums from its GitHub release page
@@ -299,14 +300,42 @@ def is_home(d):
     return bool(d) and os.path.isfile(os.path.join(d, "app", "tonewizard", "app.py"))
 
 
-def installed():
-    """The folder of an existing Tone Wizard, or None"""
+def places():
+    """Where Tone Wizard is or was: the last install first, then the usual folder"""
     try:
         with open(os.path.join(cache_dir(), "last-install"), encoding="utf-8") as f:
             last = f.read().strip()
     except OSError:
         last = ""
-    return next((d for d in (last, os.path.join(os.path.expanduser("~"), "ToneWizard")) if is_home(d)), None)
+    return [d for d in (last, os.path.join(os.path.expanduser("~"), "ToneWizard")) if d]
+
+
+def installed():
+    """The folder of an existing Tone Wizard, or None"""
+    return next((d for d in places() if is_home(d)), None)
+
+
+def kept(home):
+    """(rigs, presets) saved in this folder"""
+    def names(d):
+        return os.listdir(os.path.join(home, d)) if os.path.isdir(os.path.join(home, d)) else []
+    return sum(f.endswith(".json") for f in names("gear")), sum(os.path.isfile(os.path.join(home, "presets", p, "session.json")) for p in names("presets"))
+
+
+def kept_text(home):
+    return " and ".join("%d %s%s" % (n, what, "" if n == 1 else "s") for n, what in zip(kept(home), ("rig", "preset")) if n)
+
+
+def bring_along(old, home):
+    """Copies rigs, presets, pedal backups and answers from an earlier install. Never replaces anything, and the old folder stays."""
+    for d in KEEP:
+        src, dst = os.path.join(old, d), os.path.join(home, d)
+        for x in os.listdir(src) if os.path.isdir(src) else []:
+            a, b = os.path.join(src, x), os.path.join(dst, x)
+            if not os.path.lexists(b):
+                os.makedirs(dst, exist_ok=True)
+                shutil.copytree(a, b) if os.path.isdir(a) else shutil.copy2(a, b)
+    write_config(home, **dict(answers(old), **read_config(home)))
 
 
 def version_of(home):
@@ -323,6 +352,11 @@ def read_config(home):
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
+
+def answers(home):
+    """What the player chose, without what belongs to the installed files"""
+    return {k: v for k, v in read_config(home).items() if k not in ("model", "model_sha", "engine", "updates")}
 
 
 def write_config(home, **new):
@@ -402,7 +436,8 @@ def uninstall(home):
     if not ui.yes("Remove it?", False):
         return DONE
     keep = ui.yes("Keep your rigs, presets and pedal backups?")
-    for d in ["app", "engine", "models", "runtime"] + ([] if keep else ["gear", "presets", "backups"]):
+    mine = answers(home)
+    for d in ["app", "engine", "models", "runtime"] + ([] if keep else list(KEEP)):
         shutil.rmtree(os.path.join(home, d), ignore_errors=True)
     files = [os.path.join(home, f) for f in ("config.json", "engine.log", "Tone Wizard.bat", "tone-wizard")]
     if IS_WIN:
@@ -416,6 +451,8 @@ def uninstall(home):
     for f in files:
         if os.path.lexists(f):
             os.remove(f)
+    if keep and mine:
+        write_config(home, **mine)                      # so a new install does not ask everything again
     if os.path.isdir(home) and not os.listdir(home):
         os.rmdir(home)
     ui.ok("Tone Wizard is removed." + (" Your rigs, presets and backups are still in %s." % home if os.path.isdir(home) else ""))
@@ -434,6 +471,9 @@ def menu(a):
         if k == 2:
             return None
         return (update_program, change_model, None, uninstall, lambda _: DONE)[k](home)
+    old = next((d for d in places() if any(kept(d))), None)
+    if old:
+        ui.say("Welcome back. Your %s from last time are in %s, and I will use them again." % (kept_text(old), old))
     k = ui.choose("What do you want to do?", ["Install Tone Wizard with the recommended settings", "Install, and let me choose the AI model and the folder", "Quit"])
     if k == 0:
         a.quick = True
@@ -476,7 +516,8 @@ def main():
     if not pick:
         return 1
     ui.head("3/4  Where to put it")
-    default = os.path.join(os.path.expanduser("~"), "ToneWizard")
+    old = next((d for d in places() if any(kept(d))), None)                       # rigs and presets of an earlier install
+    default = old if old and not is_home(old) else os.path.join(os.path.expanduser("~"), "ToneWizard")
     kind = h["engine"]
     while True:
         home = a.dir or (default if a.quick else ui.ask("Folder", default))
@@ -487,7 +528,7 @@ def main():
         home = os.path.abspath(home)
         inside = os.path.normcase(home + os.sep).startswith(os.path.normcase(os.path.abspath(REPO) + os.sep))
         inside_it = set(os.listdir(home)) if os.path.isdir(home) else set()       # rigs and presets kept from before are welcome
-        used = inside_it - {"gear", "presets", "backups"} and not inside_it & {"app", "models", "engine"}
+        used = inside_it - {*KEEP, "config.json"} and not inside_it & {"app", "models", "engine"}
         try:
             if inside:
                 raise OSError("that is the installer's own folder; pick another one")
@@ -517,6 +558,9 @@ def main():
     if not get_model(home, pick):
         return 1
     start = install_program(home)
+    if old and os.path.realpath(old) != os.path.realpath(home) and (a.quick or ui.yes("Bring your %s along from %s?" % (kept_text(old), old))):
+        bring_along(old, home)
+        ui.ok("your rigs, presets and answers are here too; the old folder is unchanged")
     write_config(home, model=pick["file"], model_sha=pick["sha"], engine=kind)
     shortcuts(home, start)
     if not IS_WIN and not shutil.which("fretwire"):
