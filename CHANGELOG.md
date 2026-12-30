@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- The installer asks again when the folder is not a whole path.
+
 ## 0.2.1
 - Installing again into a folder with kept rigs and presets works.
 - README with a step-by-step guide and pictures.

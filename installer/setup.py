@@ -480,7 +480,11 @@ def main():
     kind = h["engine"]
     while True:
         home = a.dir or (default if a.quick else ui.ask("Folder", default))
-        home = os.path.abspath(os.path.expanduser(home))
+        home = os.path.expanduser(home.strip("'\""))
+        if not a.dir and not os.path.isabs(home):          # "2" is a slip, not a folder
+            ui.warn("Please type a whole path, like %s, or just press Enter for that one." % default)
+            continue
+        home = os.path.abspath(home)
         inside = os.path.normcase(home + os.sep).startswith(os.path.normcase(os.path.abspath(REPO) + os.sep))
         inside_it = set(os.listdir(home)) if os.path.isdir(home) else set()       # rigs and presets kept from before are welcome
         used = inside_it - {"gear", "presets", "backups"} and not inside_it & {"app", "models", "engine"}

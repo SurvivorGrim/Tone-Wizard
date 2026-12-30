@@ -46,7 +46,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_whole_life(self):
         self.assertEqual(self.run_setup(answers=["3"]), setup.DONE)                        # quit
-        self.assertEqual(self.run_setup(answers=["2", "4", self.home]), 0)                 # let me choose
+        self.assertEqual(self.run_setup(answers=["2", "4", "2", self.home]), 0)            # let me choose; "2" is no folder
         self.assertEqual(setup.installed(), self.home)
         self.assertIn("4B", self.config()["model"])
         for f in ("app/VERSION", "app/models.conf", "app/installer/setup.py", "app/tonewizard/data/models.json"):
