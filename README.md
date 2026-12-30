@@ -86,7 +86,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 
 **Edit a preset you already have** (menu 2). One it made, a `.hlx` file you exported from HX Edit, or, on Linux with fretwire, any preset on your pedal. It turns knobs, switches blocks, and renames or reorders snapshots. Only what you change is written. It does not add or swap blocks in presets it did not make.
 
-**Check your HX Stomp's settings** (menu 3). Wrong input or output levels make every preset sound bad. It tells you what suits your rig and where to find it on the pedal:
+**Check your HX Stomp's settings** (menu 3). Wrong input or output levels make every preset sound bad. It explains what does not suit your rig and why. On Linux with fretwire it offers to change each setting for you, one by one, and only after your yes. Otherwise it shows where to find it on the pedal:
 
 ![Settings that suit your rig](docs/settings.png)
 

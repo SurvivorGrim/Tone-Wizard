@@ -519,9 +519,9 @@ def check_settings(gear, quiet=False):
     if why:
         ui.head("HX Stomp settings")
         ui.info("I cannot read the pedal itself (%s), so here is what suits your rig. Please compare:" % why)
-        for name, want, where in settings.checklist(gear):
+        for name, want, why, where in settings.checklist(gear):
             ui.out("  %s%-22s%s %s" % (ui.GOLD, name, ui.R, want))
-            ui.info("  " + where)
+            ui.info("  Why: %s. Where: %s." % (why, where))
         return []
     try:
         os.makedirs(path("backups"), exist_ok=True)
@@ -539,13 +539,34 @@ def check_settings(gear, quiet=False):
     if not found:
         ui.ok("Everything I can check suits your rig: input, output, loop, volume knob, snapshots, global EQ.")
         return []
+    ui.info("%s for your rig (%s). These settings count for every preset. I change nothing without your yes." % (
+        "One thing to look at" if len(found) == 1 else "%d things to look at" % len(found), gear.get("name", "?")))
+    warned = False
     for a in found:
-        ui.out("  %s%s: %s%s%s" % (ui.RED if a["level"] == "fix" else ui.GOLD, a["name"], a["now"], ui.R, "" if a["level"] == "fix" else "   (worth a look)"))
-        ui.say(a["text"])
-        ui.info("Where: " + a["where"])
-    ui.info("I only read these settings; you change them on the pedal. They count for every preset.")
-    if news and ui.yes("Are they like this on purpose? Then I stop mentioning them.", False):
-        config(settings_fine=fine + [a["key"] for a in news])
+        ui.out()
+        ui.out("  %s%s: %s%s   recommended: %s%s%s%s" % (ui.RED if a["level"] == "fix" else ui.GOLD, a["name"], a["now"], ui.R, ui.GREEN, a["to"], ui.R,
+                                                      "" if a["level"] == "fix" else "   (worth a try)"))
+        ui.say("Why: " + a["text"])
+        if a["set"]:
+            if not warned:
+                ui.say("%sTurn your volume down%s before you say yes; the loudness can change." % (ui.GOLD, ui.R))
+            warned = True
+            if ui.yes("Change %s from %s to %s?" % (a["name"], a["now"], a["to"]), a["level"] == "fix"):
+                try:
+                    with ui.Spinner("changing it on the pedal"):
+                        settings.change(a["set"])
+                    ui.ok("%s is now %s, checked on the pedal. To change it back: %s." % (a["name"], a["to"], a["where"]))
+                    fine = [k for k in fine if k != a["key"]]
+                except pedal.PedalError as e:
+                    ui.err("%s. Please set it on the pedal: %s." % (e, a["where"]))
+                continue
+            ui.info("Left on %s. I stop mentioning it at the start; you still find it here." % a["now"])
+        else:
+            ui.info("Where: " + a["where"])
+            if not ui.yes("Is it like this on purpose?", False):
+                continue
+        fine = fine + [a["key"]] if a["key"] not in fine else fine
+    config(settings_fine=fine)
     return []
 
 

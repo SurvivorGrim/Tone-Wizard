@@ -18,6 +18,7 @@ clone = lambda x: json.loads(json.dumps(x))
 a = [x for x in sys.argv[1:] if x != "--"]
 cmd, a = a[0], a[1:]
 st["log"].append([cmd] + a)
+st.setdefault("settings", {"2": True, "3": True, "31": True, "94": False, "73": 0, "153": 0, "154": 0, "156": 2, "158": 1, "192": 0, "199": 19.9, "200": 20100, "203": True})
 live = st["live"]
 
 
@@ -117,7 +118,12 @@ elif cmd == "save":
     st["slots"][a[0]] = clone(live)
     st["writes"] += 1
 elif cmd == "settings-dump":
-    open(a[0], "w").write("2\ttrue\n31\ttrue\n94\tfalse\n73\t0\n153\t0\n154\t0\n156\t2\n158\t1\n192\t0\n199\t19.9\n200\t20100\n# 11 answered\n")
+    open(a[0], "w").write("".join("%s\t%s\n" % (k, json.dumps(v)) for k, v in st["settings"].items()) + "# 11 answered\n")
+elif cmd == "setting-get":
+    print("%s = %s  [type]  (a name)" % (a[0], json.dumps(st["settings"][a[0]])))
+elif cmd == "setting-set":
+    if os.environ.get("FAKE_FAIL") != "drop-setting":
+        st["settings"][a[0]] = num(a[1], st["settings"][a[0]])
 elif cmd == "export-setlist":
     open(a[0], "w").write(json.dumps(st["slots"]) + " " * 1000)
 else:

@@ -336,6 +336,18 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(self.names(cab, _73=1, _195=3.5), [("Snapsht Edits", "fix"), ("Global EQ", "look")])
         self.assertEqual(self.names({"cab_sim": True, "amp": "headphones", "pickups": "Not sure, look it up"}), [])
         self.assertTrue(settings.checklist(cab))
+        self.assertEqual(self.names(amp, _195=3.5, _203=False), [])                       # an EQ that is off does no harm
+
+    def test_every_recommendation_solves_its_own_problem(self):
+        rigs = [{"pickups": p, "feeds": f, "loop": l, "outboard": l} for p in app.PICKUPS for f in app.FEEDS for l in ("", "a fuzz pedal", "a studio rack compressor")]
+        bad, names = {31: True, 2: True, 3: True, 73: 1, 153: 3.0, 154: 1, 156: 1, 158: 2, 195: 3.5, 203: True}, set()
+        for g in rigs:
+            for v in ({**self.good, **bad, 94: True}, {**self.good, **bad, 94: False, 2: False, 3: False}):
+                for a in settings.advice(v, g):
+                    names.add(a["name"])
+                    self.assertTrue(a["set"] and a["to"] and len(a["text"]) > 40)
+                    self.assertNotIn(a["name"], [b["name"] for b in settings.advice({**v, **a["set"]}, g)])
+        self.assertEqual(len(names), 9)
 
     def test_parse(self):
         self.assertEqual(settings.parse("noise\n31\ttrue\n5\tnil\n6\t-0.1\n# 3 ids"), {31: True, 5: None, 6: -0.1})
@@ -496,12 +508,31 @@ class PedalTests(unittest.TestCase):
         v = settings.read(self.d)
         self.assertEqual((v[31], v[156]), (True, 2))
 
+    def test_recommended_settings_are_written_only_after_a_yes(self):
+        gear = {"name": "x", "pickups": "Humbuckers, passive", "feeds": app.FEEDS[0], "loop": "a fuzz pedal", "outboard": "fuzz pedal"}
+        writes = lambda: [x[1:] for x in self.state()["log"] if x[0] == "setting-set"]
+        with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: None):
+            with mock.patch("builtins.input", side_effect=["n", "n"]):                     # input level, send / return
+                app.check_settings(gear)
+            self.assertEqual((writes(), app.check_settings(gear, quiet=True)), ([], []))
+            os.environ["FAKE_FAIL"] = "drop-setting"
+            with mock.patch("builtins.input", side_effect=["y", "n"]), mock.patch.object(ui, "err") as err:
+                app.check_settings(gear)
+            self.assertEqual((err.call_count, self.state()["settings"]["31"]), (1, True))
+            os.environ.pop("FAKE_FAIL")
+            with mock.patch("builtins.input", side_effect=["", "y"]):                      # Enter is yes for what is clearly wrong
+                app.check_settings(gear)
+            now = self.state()["settings"]
+            self.assertEqual((now["31"], now["2"], now["3"], now["94"], now["156"]), (False, False, False, False, 2))
+            with mock.patch("builtins.input", side_effect=[]):
+                app.check_settings(gear)                                                   # nothing left to ask
+
     def test_main_menu(self):
         os.makedirs(os.path.join(self.d, "gear"))
         app.save_json(os.path.join(self.d, "gear", "My rig.json"), {"name": "My rig", "bias": {}, "feeds": app.FEEDS[0], "pickups": "Humbuckers, passive"})
         app.save_json(os.path.join(self.d, "config.json"), {"model": "m", "engine": "e", "gear": "My rig", "web": False, "check_updates": False})
         with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: None), mock.patch.object(sys, "argv", ["tonewizard"]), \
-                mock.patch("builtins.input", side_effect=["3", "y", "2", "4", "7"]), mock.patch.object(app, "check_settings", wraps=app.check_settings) as c:
+                mock.patch("builtins.input", side_effect=["3", "n", "2", "4", "7"]), mock.patch.object(app, "check_settings", wraps=app.check_settings) as c:
             self.assertEqual(app.main(), 0)
             self.assertEqual(app.config()["settings_fine"], ["31=True"])
             self.assertEqual(app.check_settings({"pickups": "passive", "feeds": app.FEEDS[0]}, quiet=True), [])
