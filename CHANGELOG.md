@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9
+- Clean sounds are really clean. A high-gain amp stays distorted even with its drive turned down, so a clean snapshot now always gets an amp that can be clean, in new presets and when you say "the clean isn't clean".
+- No more silent snapshots: Drive, Master and Ch Vol can no longer be turned down to zero, because on the pedal that means no sound.
+- Swapping the amp of one snapshot no longer swaps it under another snapshot when there is a way around it.
+- It no longer says that it swapped an amp or added an effect when it did not.
+
 ## 0.2.8
 - Type `done` when the tone is good to go back to the main menu. If you only say something like "perfect!", it asks whether you are done.
 

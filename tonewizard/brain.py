@@ -85,6 +85,7 @@ def tidy(t):
 GUIDE = """HOW TO DIAL IN A PRESET
 - Recorded guitars use less gain than people expect: tight heavy rhythm is amp drive 5-6, not 9. Get tightness from an overdrive pedal in front (gain 0.5-1.5, tone 5, level 6-7.5), not from more amp gain.
 - Heavy rhythm: bass 3-4, mid 6-7, treble 6-6.8, presence 5-5.8. Keep the mids: scooped tones vanish in a band.
+- A clean sound needs a clean amp: a Fender, JC-120 or a "clean channel" model. High-gain amps (Rectifier, 5150, Marshall, Bogner) stay distorted at low drive, so never use one for a clean snapshot, even if the band did it with the guitar's volume knob. If the song needs clean AND heavy, amp1 and amp2 are those two, and the lead shares the heavy amp.
 - Clean: amp drive 3-4.4, a little bass out, drive and gate off, some reverb. For soft tapping or arpeggios: drive 4.2-4.6, treble 5, presence 1-2, eq high -2 and warmth from eq low.
 - Crunch / alternative rock: amp drive 5.5-6.5, drive pedal gain 4-6 only if the record has that fuzz or grit.
 - Lead: same amp family as the rhythm with drive +0.5 to +1, bass a bit lower, mid +1, eq mid +3 to +4 around 1500 Hz, delay 350-420 ms at 22-30% mix and 25-35% feedback. A lead must NOT be louder than the rhythm: the mid push adds loudness, so set eq level about -1.5 there.
@@ -368,6 +369,8 @@ WHAT WORDS MEAN
 - buried, lost in the mix: amp Mid up, eq MidGain up.  honky, nasal, boxy: eq MidGain down.
 - weak, small, not powerful, should be huge or larger than life: more body and push, so eq LowGain less negative or amp Bass up a little, amp Mid up, drive Level up, a little more amp Drive, eq Level up 1 to 2 dB, and some reverb or delay. Never cut bass for this.
 - flat, lifeless: amp Mid and Presence up a bit, eq LowGain less negative, a touch more Drive or reverb Mix.
+- no sound, silent, nothing comes out: amp Drive, Master or ChVol is near zero there; raise it to 3 or more. Never set any of these three below 2: they are volume knobs too, and zero is silence, not clean.
+- not clean, still distorted: a high-gain amp (Rectifier, Mark lead, Marshall, 5150) never gets clean. Swap in US Double Nrm or another Fender, Drive 3.
 - more / less gain, dirtier, cleaner: amp Drive (the amp that is on in that snapshot).  tighter: drive pedal on with low Gain and high Level, amp Bass down.  looser: the opposite.
 - louder / quieter: eq Level for that snapshot. Never the main output.
 - more ambient, wetter, bigger: delay Mix, delay Feedback, reverb Mix up (switch them on if they are off).  drier: down or off.
@@ -457,13 +460,30 @@ EFFECTS = {"loop": r"loop|send|return|outboard|compress", "reverb": r"reverb|ver
            "drive": r"overdrive|\bdrive\b|boost|fuzz|distort|screamer|dirt|gain"}
 
 
+def wants_clean(said, rig):
+    """The snapshots the player calls not clean, or wants clean. Empty = not what this is about."""
+    if rig.foreign:
+        return []
+    said = said.lower().replace("\u2019", "'")
+    dirt = r"(?:distort\w*|dirty|gritty|crunchy|overdriven|breaking up)"
+    only = scope(re.sub(dirt, " ", said), [s["name"] for s in rig.snaps])       # "still distorted" does not mean the distorted sound
+    quiet = {i for i, s in enumerate(rig.snaps) if rig.drive(i) < 4.5 or "CLEAN" in s["name"].upper()}
+    if re.search(r"\b(?:isn'?t|not|never|aint|ain't) (?:\w+ )?clean\b(?! enough up)|\b(?:needs? to|should|must|has to) be (?:\w+ )?clean\b|\b(?:make|want) (?:it|this|that|the [\w ]{2,20}?) (?:\w+ )?clean\b"
+                 r"|\b(?:no|without|zero) (?:distortion|dirt)\b", said):
+        return sorted(only or quiet)
+    if re.search(r"\b(?:still|too|is|sounds?|its|it's) (?:\w+ )?%s" % dirt, said):       # said of a heavy sound this only means less gain
+        return sorted((only or quiet) & quiet)
+    return []
+
+
 def limit(edit, said, rig):
     """Hold the AI to what was asked: only the sounds that were mentioned, and no surprise amp swaps."""
     names = [s["name"] for s in rig.snaps]
-    only = scope(said, names)
+    only = set(wants_clean(said, rig)) or scope(said, names)
     if not re.search(r"\b(swap|change|switch|replace|use|using|try|put|add|give|want|remove|without|no|lose|drop|rid|instead|different|another|other|model|amp|pedal|cab|need|needs|with|more like)\b", said, re.I):
         # no word about swapping: an effect they name may still join the preset, nothing gets replaced
-        edit["models"] = [m for m in edit["models"] if m.partition(" = ")[0] not in rig.blocks and not m.endswith("= none")
+        clean = wants_clean(said, rig)
+        edit["models"] = [m for m in edit["models"] if clean and m.startswith("amp") and m.partition(" = ")[2] in R.CLEANABLE or m.partition(" = ")[0] not in rig.blocks and not m.endswith("= none")
                           and re.search(EFFECTS.get(m.partition(" = ")[0], r"(?!)"), said, re.I)]
     if not re.search(r"\b(first|second|third|last|1st|2nd|3rd|[123]|order|move|swap|switch places|snap\s?shots?)\b", said, re.I) or sorted(edit.get("order") or []) != sorted(names):
         edit["order"] = names
@@ -471,11 +491,18 @@ def limit(edit, said, rig):
         return edit
     mine = [names[i] for i in sorted(only)]
     # "a Vox for the clean" while one amp plays everything: the new amp goes into the other amp slot, just for that sound
-    for n, m in enumerate(edit["models"]):
+    for n, m in enumerate(list(edit["models"])):
         role, _, model = m.partition(" = ")
         if role in ("amp1", "amp2") and model != "none":
             other = "amp2" if role == "amp1" else "amp1"
             busy = lambda r: any(s["on"].get(r) for i, s in enumerate(rig.snaps) if i not in only)
+            slot = rig.room_for_amp(only) if role in rig.blocks and busy(role) and busy(other) else None
+            if slot:                                   # nobody else's amp gets swapped by accident
+                edit["own_amp"] = [sorted(only), model]
+                edit["models"] = [x for x in edit["models"] if x != m]
+                edit["knobs"] = [dict(k, knob=re.sub(r"^amp[12]\.", slot + ".", k["knob"])) for k in edit["knobs"]]
+                edit["switches"] = [t for t in edit["switches"] if t["block"] not in ("amp1", "amp2")]
+                break
             if role in rig.blocks and busy(role) and not busy(other):
                 edit["models"][n] = "%s = %s" % (other, model)
                 edit["knobs"] = [dict(k, knob=k["knob"].replace(role + ".", other + ".")) for k in edit["knobs"]]
@@ -511,6 +538,15 @@ def claims_change(reply):
                           r"tweaked|adjusted|updated|softened|cranked|trimmed|brought|nudged|replaced|set)\b", reply, re.I))
 
 
+def honest(reply, old, new):
+    """Without talk of a swap or an added effect that did not happen."""
+    if new.foreign or {r: b["model"] for r, b in old.blocks.items()} != {r: b["model"] for r, b in new.blocks.items()} or [s["name"] for s in old.snaps] != [s["name"] for s in new.snaps]:
+        return reply
+    said = re.split(r"(?<=[.!?])\s+", reply)
+    keep = [s for s in said if not re.search(r"\b(swapped|replaced)\b|\badded (a|an|the) (\w+ ){0,2}(chorus|flanger|phaser|tremolo|delay|reverb|compressor|amp|pedal)\b", s, re.I)]
+    return reply if len(keep) == len(said) else " ".join(["Here is what I changed."] + keep)
+
+
 def no_buttons(reply):
     """Without made-up button presses: a wrong one can erase presets, and the AI does not know them well enough."""
     bad = r"\b(press|hold|push|tap|step on)\b.*\b(buttons?|foot ?switch(es)?|switch(es)?|knobs?|power(ing)?|bypass|FS ?\d)\b|\bfactory (reset|settings|defaults)\b"
@@ -534,6 +570,23 @@ def think_edit(engine, rig, gear, talk, said, sent=None):
             a = engine.ask("ah, now I see", edit_system(rig), prompt, answer_schema(rig)["anyOf"][0], 1300, temperature=0.2)
         new, log, no = R.apply_edit(rig, limit(a, said, rig), wants_output(said))
         reply = no_buttons(tidy(a["reply"]))
+        clean = wants_clean(said, rig) if [s["name"] for s in new.snaps] == [s["name"] for s in rig.snaps] else []
+        if clean:                                      # not left to the AI: a small model turns the drive of a high-gain amp down and calls it clean
+            before = {i: rig.drive(i) for i in clean if rig.blocks[rig.live_amp(i)]["model"] in R.CLEANABLE}
+            if new.make_clean(clean):
+                for i, d in before.items():            # it was on a clean amp already and still too dirty
+                    if new.drive(i) >= d > 2:
+                        new.put_alias(new.live_amp(i), "drive", max(2, d - 1), [i])
+                no = no + new.fit()
+                log = R.changes(rig, new)
+                if log:
+                    who = " and ".join(rig.snaps[i]["name"] for i in clean)
+                    amp = new.blocks[new.live_amp(clean[0])]["model"]
+                    return new, log, no, "%s now runs through %s, an amp that stays clean, with its drive at %g and no gate or drive pedal. Start low and turn up slowly." % (who, amp, new.drive(clean[0]))
+            else:
+                no = no + ["there is no room for a separate clean amp next to the other two"]
+        elif log:
+            reply = honest(reply, rig, new)
         if len(log) == 1 and log[0].startswith("snapshots are now"):      # moved, and nothing else: now the rest of the message
             ask = edit_prompt(new, gear, talk, said, sent) + (
                 "\n\nThe snapshots already sit in the order they asked for (%s): that part is done, do not talk about it. NOT done yet: everything they said about "

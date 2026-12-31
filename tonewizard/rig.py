@@ -38,6 +38,12 @@ ALIAS = {   # what the AI calls a knob -> the first group of real knobs the mode
 INVERTED = {("Teemah!", "Treble"), ("Vermin Dist", "Filter"), ("Ratatouille Dist", "Filter"), ("Alpaca Rouge", "HiCut")}
 
 
+# amps that really are clean with the drive low. On every other model low drive is only less distortion.
+CLEANABLE = {m["name"] for m in CAT["amp"] if re.search(
+    r"^(US (Deluxe|Double|Super|Princess)|Jazz Rivet|Essex A|A30 Fawn|Matchstick|Tweed Blues|WhoWatt|Line 6 Clarity|Cali Texas Ch 1$|Cali IV Rhythm 1$)|Clean$", m["name"])}
+CLEAN_AMP = "US Double Nrm"            # the most headroom for the least DSP
+
+
 # ---------------------------------------------------------------- units
 def to_device(p, v):
     if p["unit"] == "bool":
@@ -192,6 +198,77 @@ class Rig:
             s[role], s[other] = on, not on
         else:
             s[role] = True if role in ALWAYS_ON else on
+
+    def drive(self, snap):
+        """How far the amp that sounds in this snapshot is turned up, 0-10."""
+        role = self.live_amp(snap)
+        return max(self.get(role, k, snap) for k in self.alias(role, "drive"))
+
+    def live_amp(self, snap):
+        return "amp2" if "amp2" in self.blocks and self.snaps[snap]["on"].get("amp2") else "amp1"
+
+    def room_for_amp(self, only):
+        """The amp slot that can be used for these snapshots alone, or None. Another sound may have to move to
+        the amp that stays, but never a heavy sound to a clean amp or the other way round."""
+        others = [i for i in range(len(self.snaps)) if i not in only]
+        for free, stays in (("amp2", "amp1"), ("amp1", "amp2")):
+            if not others:
+                return "amp1"
+            if stays in self.blocks and all(
+                    self.live_amp(i) == stays or (self.drive(i) < 4.5) == (self.blocks[stays]["model"] in CLEANABLE) for i in others) \
+                    and any(self.live_amp(i) == stays for i in others):
+                if free not in self.blocks or all(self.live_amp(i) == stays for i in others):
+                    return free
+        for free, stays in (("amp2", "amp1"), ("amp1", "amp2")):       # both are taken: somebody has to move
+            if stays in self.blocks and self.live_amp(others[0]) == stays and all(
+                    self.live_amp(i) == stays or (self.drive(i) < 4.5) == (self.blocks[stays]["model"] in CLEANABLE) for i in others):
+                return free
+        return None
+
+    def own_amp(self, only, model):
+        """Give these snapshots an amp of their own. Every sound keeps its tone knobs. Returns the slot, or None if there is no room."""
+        free = self.room_for_amp(only)
+        if not free:
+            return None
+        stays = "amp1" if free == "amp2" else "amp2"
+        every = range(len(self.snaps))
+        tone = {i: {a: self.get(self.live_amp(i), self.alias(self.live_amp(i), a)[0], i) for a in ALIAS["amp"] if self.alias(self.live_amp(i), a)} for i in every}
+        moved = [i for i in every if i not in only and self.live_amp(i) != stays]
+        self.blocks.pop(free, None)
+        for s in self.snaps:
+            s["set"].pop(free, None)
+        self.add(free, model, on=False)
+        for i in every:
+            self.switch(free, i, i in only)
+        for i in list(only) + moved:
+            for a, v in tone[i].items():
+                self.put_alias(free if i in only else stays, a, v, [i])
+        return free
+
+    def make_clean(self, only):
+        """Turn these snapshots into truly clean sounds. True if that worked."""
+        if any(self.blocks[self.live_amp(i)]["model"] not in CLEANABLE for i in only) and not self.own_amp(only, CLEAN_AMP):
+            return False
+        for i in only:
+            self.put_alias(self.live_amp(i), "drive", max(2, min(3.2, self.drive(i))), [i])
+            for r in ("drive", "gate"):
+                if r in self.blocks:
+                    self.switch(r, i, False)
+        return True
+
+    def wake(self):
+        """Drive, Master and Ch Vol are volume knobs too: at zero the amp is silent. Returns what had to be turned up."""
+        log = []
+        for i, s in enumerate(self.snaps):
+            role = self.live_amp(i)
+            gains = self.alias(role, "drive")
+            low = 2 if self.blocks[role]["model"] in CLEANABLE else 1
+            for knobs in (gains, ["Master"], ["ChVol"]):
+                have = [k for k in knobs if k in self.model(role)["params"]]
+                if have and max(self.get(role, k, i) for k in have) < low:
+                    self.put(role, have[0], low, [i])
+                    log.append("%s: %s %s kept at %g, lower is close to silent" % (s["name"], role, have[0], low))
+        return log
 
     def load(self):
         return round(sum(self.model(r)["load"] for r in self.blocks), 2)
@@ -426,7 +503,15 @@ def from_plan(plan, gear, bpm=0, dotted=False):
                 else:
                     for i in set(range(3)) - set(live):
                         r.put(role, k, r.get(role, k, live[0]), [i])
-    notes = r.fit()
+    swapped = ""
+    clean = [i for i, s in enumerate(plan["snapshots"][:3]) if ten(s["knobs"]["drive"]) < 4.5 and not s["drive"] and not s["gate"] or "CLEAN" in r.snaps[i]["name"]]
+    if any(r.blocks[r.live_amp(i)]["model"] not in CLEANABLE for i in clean):       # a clean sound on a high-gain amp never gets clean
+        if r.make_clean(clean):
+            swapped = "%s got a real clean amp (%s), because the amp I first picked stays distorted even when turned down; the other sounds use %s" % (
+                " and ".join(r.snaps[i]["name"] for i in clean), r.blocks[r.live_amp(clean[0])]["model"],
+                " and ".join(sorted({r.blocks[r.live_amp(i)]["model"] for i in range(3) if i not in clean})) or "it too")
+    r.wake()
+    notes = ([swapped] if swapped else []) + r.fit()
     r.d["info"] = {k: plan.get(k, "") for k in ("tuning", "pickup", "why")}
     return r, notes
 
@@ -451,6 +536,15 @@ def apply_edit(rig, edit, output_allowed=False):
         up = [str(x).upper() for x in (lst or ["ALL"])]
         return None if "ALL" in up else [i for i, n in enumerate(names) if n.upper() in up]
 
+    fresh = set()                                      # amps that were just put in
+    if edit.get("own_amp"):                            # both amps are in use, and one sound wants another
+        only, model = edit["own_amp"]
+        was = [new.blocks[new.live_amp(i)]["model"] for i in range(3)]
+        fresh.add(new.own_amp(only, model))
+        for i in range(3):
+            now_on = new.blocks[new.live_amp(i)]["model"]
+            if now_on != was[i]:
+                log.append("%s: amp %s -> %s" % (names[i], was[i], now_on))
     for sw in edit.get("models", []):
         role, _, model = sw.partition(" = ")
         if model == "none":
@@ -463,6 +557,8 @@ def apply_edit(rig, edit, output_allowed=False):
         elif model in MODEL[GROUP[role]]:
             was = new.blocks.get(role, {}).get("model", "nothing")
             if was != model:
+                if GROUP[role] == "amp":
+                    fresh.add(role)
                 fresh_amp = role == "amp2" and role not in new.blocks
                 new.add(role, model, on=role != "amp2")
                 for a in ALIAS["amp"] if fresh_amp else ():       # start from the first amp's settings
@@ -506,6 +602,8 @@ def apply_edit(rig, edit, output_allowed=False):
         if role not in new.blocks or knob not in new.model(role)["params"] or knob in new.blocks[role].get("lock", ()):
             no.append("%s is not on this preset" % c["knob"])
             continue
+        if role in fresh and knob not in {k for a in ALIAS["amp"] for k in new.alias(role, a)}:
+            continue                                   # volume knobs of the amp that is gone: they do not fit the new one
         w = which(c.get("snapshots"))
         if w == []:
             no.append("no snapshot called %s" % c.get("snapshots"))
@@ -533,5 +631,7 @@ def apply_edit(rig, edit, output_allowed=False):
                 no.append("the main output stays at centre, 0 dB unless you ask for it by name")
     asked = {r for r in new.blocks if r not in rig.blocks or any(
         s["on"].get(r) and not o["on"].get(r) for s, o in zip(new.snaps, [rig.snaps[now.index(n)] for n in names]))}
+    if not new.foreign:
+        log += new.wake()
     log += new.fit(asked)
     return new, log, no

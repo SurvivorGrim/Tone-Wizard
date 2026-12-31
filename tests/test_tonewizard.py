@@ -54,6 +54,70 @@ class RigTests(unittest.TestCase):
         new, _, _ = R.apply_edit(r, brain.limit({"models": ["loop = FX Loop 1"], "switches": [], "knobs": [], "names": []}, "put my compressor loop on the clean", r))
         self.assertEqual([bool(s["on"]["loop"]) for s in new.snaps], [False, True, False])
 
+    def shared(self):
+        """Clean and heavy on one high-gain amp, the lead on another."""
+        r, _ = R.from_plan(plan(1), {})
+        r.own_amp([2], "Cali IV Rhythm 2")
+        r.blocks["amp1"], r.blocks["amp2"] = {"model": "Cali Rectifire", "set": {}}, {"model": "Cali IV Rhythm 2", "set": {}}
+        for i, (name, d) in enumerate((("CLEAN", 3.2), ("RHYTHM", 5), ("LEAD", 6))):
+            r.snaps[i]["name"] = name
+            for a in ("amp1", "amp2"):
+                r.snaps[i]["set"].pop(a, None)
+            r.switch("amp2" if i == 2 else "amp1", i, True)
+        for i, d in enumerate((3.2, 5, 6)):
+            r.put(r.live_amp(i), "Drive", d, [i])
+        return r
+
+    def amps(self, r):
+        return [r.blocks[r.live_amp(i)]["model"] for i in range(3)]
+
+    def test_a_new_clean_sound_never_sits_on_a_high_gain_amp(self):
+        for second in ("none", "Cali IV Rhythm 2"):
+            p = plan(1)
+            p.update(amp1="Cali Rectifire", amp2=second)
+            p["snapshots"][0].update(name="CLEAN", amp=1)
+            p["snapshots"][2]["amp"] = 1 if second == "none" else 2
+            r, _ = R.from_plan(p, {})
+            self.assertEqual(self.amps(r)[0], R.CLEAN_AMP)
+            self.assertFalse({R.CLEAN_AMP} & set(self.amps(r)[1:]))
+            self.assertLessEqual(r.load(), R.MAX_DSP)
+
+    def test_clean_gets_its_own_amp_and_heavy_stays_heavy(self):
+        r = self.shared()
+        self.assertTrue(r.make_clean([0]))
+        self.assertEqual(self.amps(r), [R.CLEAN_AMP, "Cali Rectifire", "Cali Rectifire"])
+        self.assertEqual([r.drive(i) for i in range(3)], [3.2, 5, 6])
+
+    def test_an_amp_swap_for_one_sound_leaves_the_others_alone(self):
+        r = self.shared()
+        said = "the first snapshot is still distorted, swap the amp. it needs to be clean"
+        e = {"models": ["amp1 = US Deluxe Vib"], "switches": [], "names": [], "knobs": [
+            {"knob": "amp1.Drive", "snapshots": ["CLEAN"], "value": 0}, {"knob": "amp1.Master", "snapshots": ["CLEAN"], "value": 3.3}]}
+        new, _, _ = R.apply_edit(r, brain.limit(e, said, r))
+        self.assertEqual(self.amps(new), ["US Deluxe Vib", "Cali Rectifire", "Cali Rectifire"])
+        self.assertEqual((new.drive(0), new.drive(1), new.get(new.live_amp(0), "Master", 0)), (2, 5, 10))
+
+    def test_no_snapshot_is_ever_silent(self):
+        r = self.shared()
+        for k in ("Drive", "Master", "ChVol"):
+            new, log, _ = R.apply_edit(r, {"knobs": [{"knob": "amp1." + k, "snapshots": ["CLEAN"], "value": 0}]})
+            self.assertGreaterEqual(new.get("amp1", k, 0), 1)
+            self.assertIn("silent", " ".join(log))
+
+    def test_what_counts_as_not_clean(self):
+        r = self.shared()
+        for t, want in (("the clean snapshot isnt clean", [0]), ("the first snapshot. clean. it's stil distored. it needs to be clean and soft", [0]),
+                        ("the clean is still distorted", [0]), ("rhythm is too distorted", []), ("the clean isn't loud enough", []),
+                        ("make the clean a bit louder", []), ("more gain on the lead", [])):
+            self.assertEqual(brain.wants_clean(t, r), want, t)
+
+    def test_no_talk_of_a_swap_that_did_not_happen(self):
+        r = self.shared()
+        new = r.copy()
+        self.assertEqual(brain.honest("I swapped the amps for a clean one. The bass is lower.", r, new), "Here is what I changed. The bass is lower.")
+        new.make_clean([0])
+        self.assertEqual(brain.honest("I swapped the amp.", r, new), "I swapped the amp.")
+
     def test_nonsense_values_are_contained(self):
         p = plan()
         p["snapshots"][0]["knobs"].update(drive=55, bass=-3)
