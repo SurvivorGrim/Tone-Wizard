@@ -387,7 +387,7 @@ def change_model(home):
     pick = pick_model(h, home=home)
     if not pick or not get_model(home, pick):
         return 1
-    write_config(home, model=pick["file"], model_sha=pick["sha"], updates={})
+    write_config(home, model=pick["file"], model_sha=pick["sha"])
     ui.ok("Tone Wizard now uses %s." % pick["name"])
     folder = os.path.join(home, "models")
     known = {m["file"] for m in read_models()}

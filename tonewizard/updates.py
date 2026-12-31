@@ -1,7 +1,7 @@
 """Look for a newer Tone Wizard on GitHub and a newer file of the installed AI model on Hugging Face.
 fretwire, if it is there, looks for its own new version; the player installs that one.
 
-Once a day, in the background, and silent when there is no internet. Nothing is installed without a yes.
+At every start, in the background, and silent when there is no internet. Nothing is installed without a yes.
 """
 import base64
 import json
@@ -101,26 +101,24 @@ def check(version, model, model_sha=""):
 
 
 class Background:
-    """Checks once a day without making anybody wait."""
+    """Looks while the program starts. Each thing it finds is handed out once."""
 
-    def __init__(self, cfg, version, save):
-        self.found, day = cfg.get("updates") or {}, time.strftime("%Y-%m-%d")
-        if (self.found.get("app") or {}).get("version") and number(self.found["app"]["version"]) <= (number(version) or (0, 0, 0)):
-            self.found["app"] = None                    # installed since
-        if self.found.get("day") == day:
-            return
+    def __init__(self, cfg, version, on=True):
+        self.found, self.thread = None, None
+        if on:
+            def run():
+                self.found = check(version, cfg.get("model"), cfg.get("model_sha", ""))
+            self.thread = threading.Thread(target=run, daemon=True)
+            self.thread.start()
 
-        def run():
-            r = check(version, cfg.get("model"), cfg.get("model_sha", ""))
-            if not r["error"]:
-                self.found = dict(r, day=day)
-                save(self.found)
-        threading.Thread(target=run, daemon=True).start()
+    def wait(self, seconds):
+        if self.thread and self.thread.is_alive():
+            with ui.Spinner("looking for updates"):
+                self.thread.join(seconds)
 
-    def line(self):
-        a, m, f = self.found.get("app"), self.found.get("model"), self.found.get("fretwire")
-        return " and ".join(x for x in ("Tone Wizard %s" % a["version"] if a else "", "a newer AI model file" if m else "",
-                                       "fretwire %s" % f["version"] if newer(f) else "") if x)
+    def take(self):
+        found, self.found = self.found, None
+        return found
 
 
 def install_app(home, version):

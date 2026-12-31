@@ -417,8 +417,6 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(pedal, "program", lambda: "fretwire"), mock.patch.object(pedal, "_run", lambda *a, **k: said):
                 f = updates.fretwire()
             self.assertEqual(f and (f["version"], f["have"], f["url"], updates.newer(f)), want)
-            day = app.time.strftime("%Y-%m-%d")
-            self.assertEqual(updates.Background({"updates": {"day": day, "fretwire": f}}, "0.2.0", None).line(), "fretwire 0.10.0" if want and want[3] else "")
         with mock.patch.object(pedal, "program", lambda: "fretwire"), mock.patch.object(pedal, "_run", side_effect=pedal.PedalError("slow")):
             self.assertIsNone(updates.fretwire())
 
@@ -431,9 +429,35 @@ class UpdateTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 updates.looks_whole(d, v)
 
-    def test_an_installed_update_is_not_offered_again(self):
-        b = updates.Background({"updates": {"day": app.time.strftime("%Y-%m-%d"), "app": {"version": "0.2.0"}}}, "0.2.0", None)
-        self.assertEqual(b.line(), "")
+    def offer(self, answers, day="2026-01-01", **new):
+        """One start of the program that finds something new. Returns (restart, installs, opened pages)."""
+        found = dict({"app": None, "model": None, "fretwire": None, "error": ""}, **new)
+        with mock.patch.object(updates, "check", lambda *a: found), mock.patch.object(app, "HOME", self.d), \
+                mock.patch.object(app.time, "strftime", lambda f: day), mock.patch("builtins.input", side_effect=answers) as typed, \
+                mock.patch.object(updates, "install_app", return_value=True) as a, mock.patch.object(updates, "install_model", return_value=True) as m, \
+                mock.patch.object(app.webbrowser, "open") as w:
+            back = updates.Background({}, "0.1.0")
+            back.wait(5)
+            r = app.offer_updates(mock.Mock(), back)
+            self.assertFalse(app.offer_updates(mock.Mock(), back))         # asked once per start
+        self.assertEqual(typed.call_count, len(answers))
+        return r, a.call_count + m.call_count, w.call_count
+
+    def test_updates_are_offered_at_the_start(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        app.save_json(os.path.join(self.d, "config.json"), {"model": "m.gguf"})
+        new = {"app": {"version": "9.0.0", "notes": "- a"}, "model": {"name": "M", "file": "m.gguf", "sha": "new", "bytes": 5},
+               "fretwire": {"version": "0.7.0", "have": "0.6.3", "url": "https://x.org"}}
+        self.assertEqual(self.offer([]), (False, 0, 0))
+        self.assertEqual(self.offer(["n", "n", "n"], **new), (False, 0, 0))
+        self.assertEqual(self.offer([], **new), (False, 0, 0))                                      # the same day: quiet
+        self.assertEqual(self.offer(["y"], day="2026-01-02", **new), (True, 1, 0))                  # only the program asks again
+        self.assertEqual(self.offer(["y"], model=dict(new["model"], sha="newer")), (False, 1, 0))
+        self.assertEqual(app.load_json(os.path.join(self.d, "config.json"))["model_sha"], "newer")
+        self.assertEqual(self.offer(["y"], fretwire=dict(new["fretwire"], version="0.8.0")), (False, 0, 1))
+        self.assertEqual(self.offer([], model=dict(new["model"], file="other.gguf")), (False, 0, 0))  # another model was picked since
+        self.assertIsNone(updates.Background({}, "0.1.0", on=False).take())
 
 
 @unittest.skipIf(os.name == "nt", "USB sending is Linux only")
@@ -582,7 +606,7 @@ class PedalTests(unittest.TestCase):
         app.save_json(os.path.join(self.d, "gear", "My rig.json"), {"name": "My rig", "bias": {}, "feeds": app.FEEDS[0], "pickups": "Humbuckers, passive"})
         app.save_json(os.path.join(self.d, "config.json"), {"model": "m", "engine": "e", "gear": "My rig", "web": False, "check_updates": False})
         with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: None), mock.patch.object(sys, "argv", ["tonewizard"]), \
-                mock.patch("builtins.input", side_effect=["3", "n", "2", "4", "7"]), mock.patch.object(app, "check_settings", wraps=app.check_settings) as c:
+                mock.patch("builtins.input", side_effect=["3", "n", "2", "4", "6"]), mock.patch.object(app, "check_settings", wraps=app.check_settings) as c:
             self.assertEqual(app.main(), 0)
             self.assertEqual(app.config()["settings_fine"], ["31=True"])
             self.assertEqual(app.check_settings({"pickups": "passive", "feeds": app.FEEDS[0]}, quiet=True), [])
@@ -594,7 +618,7 @@ class PedalTests(unittest.TestCase):
                                                                     "notes": {"sources": ["https://example.com"]}})
         app.save_json(os.path.join(self.d, "config.json"), {"model": "m", "engine": "e", "check_updates": False})
         with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: "no pedal"), mock.patch.object(sys, "argv", ["tonewizard"]), \
-                mock.patch("builtins.input", side_effect=["7"]) as typed:
+                mock.patch("builtins.input", side_effect=["6"]) as typed:
             self.assertEqual(app.main(), 0)                                # straight to the main menu
             self.assertEqual((app.config()["gear"], app.config()["web"], typed.call_count), ("My rig", True, 1))
 

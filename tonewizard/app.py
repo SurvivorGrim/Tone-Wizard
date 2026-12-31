@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import time
+import webbrowser
 
 from . import brain, existing, hlx, hw, pedal, research, settings, ui, updates
 from . import rig as R
@@ -580,56 +581,63 @@ def check_settings(gear, quiet=False):
     return []
 
 
-def update_menu(engine, back):
-    """True if the program must start again."""
-    cfg, version = config(), open(VERSION_FILE).read().strip()
-    with ui.Spinner("looking for updates"):
-        found = updates.check(version, cfg.get("model"), cfg.get("model_sha", ""))
-    if found["error"]:
-        ui.warn("I could not look everywhere (%s)." % found["error"])
-    else:
-        back.found = dict(found, day=time.strftime("%Y-%m-%d"))
-        config(updates=back.found)
-    f = found["fretwire"]
-    if not found["app"] and not found["model"] and not updates.newer(f):
-        if not found["error"]:
-            ui.ok("Tone Wizard %s%s and your AI model are up to date." % (version, ", fretwire %s" % f["have"] if f else ""))
+def offer_updates(engine, back):
+    """A yes or no for each new thing the check at the start found. True if the program must start again."""
+    found = back.take()
+    if not found:
         return False
-    if updates.newer(f):                       # first, because installing Tone Wizard restarts it
+    cfg, today = config(), time.strftime("%Y-%m-%d")
+    app, m, f = found["app"], found["model"], found["fretwire"]
+
+    def answered(what, version):
+        a = config().get("updates_answered", {}).get(what) or {}
+        return a.get("version") == version and a.get("until") in ("", today)
+
+    def remember(what, version, until):            # until "" = do not ask about this version again
+        config(updates_answered=dict(config().get("updates_answered", {}), **{what: {"version": version, "until": until}}))
+
+    if updates.newer(f) and not answered("fretwire", f["version"]):      # first, because installing Tone Wizard restarts it
         ui.say("%sfretwire %s%s is out (you have %s). It is the program that writes to your pedal. It is not part of Tone Wizard, so you install it yourself: %s" % (
             ui.GOLD, f["version"], ui.R, f["have"], f["url"]))
         ui.info("Tone Wizard was tested with fretwire %s. If everything works, there is no hurry." % updates.FRETWIRE)
-    if found["app"]:
-        ui.say("%sTone Wizard %s%s is out (you have %s)." % (ui.GOLD, found["app"]["version"], ui.R, version))
-        for l in found["app"]["notes"].splitlines()[:12]:
+        go = ui.yes("Open its download page?", False)
+        remember("fretwire", f["version"], today if go else "")
+        if go:
+            webbrowser.open(f["url"])
+    if app and not answered("app", app["version"]):
+        ui.say("%sTone Wizard %s%s is out (you have %s)." % (ui.GOLD, app["version"], ui.R, open(VERSION_FILE).read().strip()))
+        for l in app["notes"].splitlines()[:12]:
             ui.info(l)
         if ui.yes("Install it now? Your rigs and presets stay."):
             engine.stop()
-            if updates.install_app(HOME, found["app"]["version"]):
+            if updates.install_app(HOME, app["version"]):
                 return True
-    if found["model"]:
-        m = found["model"]
+        else:
+            remember("app", app["version"], today)
+            ui.info("I will ask again tomorrow.")
+    if m and m["file"] == cfg.get("model") and not answered("model", m["sha"]):
         ui.say("The makers of your AI model %s published a newer file (%.1f GB). It should be the same or a little better; Tone Wizard was tested with the one you have." % (
             m["name"], m["bytes"] / 1e9))
         if ui.yes("Download it?", False):
             engine.stop()
             if updates.install_model(HOME, m):
-                config(model_sha=m["sha"], updates=dict(back.found, model=None))
-                back.found["model"] = None
+                config(model_sha=m["sha"])
                 ui.ok("Your AI model is up to date.")
+        else:
+            remember("model", m["sha"], "")
     return False
 
 
 def menu(engine, gear, online, back, notices):
     """One round of the main menu. Returns the gear, or None to quit, or "restart"."""
     setup = os.path.join(updates.APP, "installer", "setup.py")
+    if offer_updates(engine, back):
+        return "restart"
     ui.head("What do you want to do?")
-    if back.line():
-        ui.ok("New: %s. See Updates." % back.line())
     if notices:
         ui.warn("%d setting%s on your pedal may not suit your rig. See the settings check." % (len(notices), "" if len(notices) == 1 else "s"))
     items = [("new", "Make a new preset from a song"), ("edit", "Edit a preset I already have"), ("settings", "Check my HX Stomp's settings"),
-             ("gear", "My rig: %s (switch or add)" % gear["name"]), ("updates", "Updates")] + (
+             ("gear", "My rig: %s (switch or add)" % gear["name"])] + (
                  [("model", "Change the AI model")] if os.path.exists(setup) else []) + [("quit", "Quit")]
     pick = items[ui.choose("Choose", [t for _, t in items])][0]
     if pick == "quit":
@@ -651,9 +659,6 @@ def menu(engine, gear, online, back, notices):
         gear = pick_gear(engine, online, force_menu=True)
         config(gear=gear["name"])
         show_gear(gear)
-    elif pick == "updates":
-        if update_menu(engine, back):
-            return "restart"
     elif pick == "model":
         engine.stop()
         if subprocess.call([sys.executable, "-I", "-B", "-X", "utf8", setup, "--models-only", "--dir", HOME]) == 0:
@@ -698,11 +703,11 @@ def main():
                    "The AI itself always runs on this computer.")
             cfg = config(web=ui.yes("Allow web searches?"))
         online = cfg.get("web", False) and not a.offline
-        back = updates.Background(cfg if cfg.get("check_updates", True) and not a.offline else {"updates": {"day": time.strftime("%Y-%m-%d")}}, version,
-                                  lambda found: config(updates=found))
+        back = updates.Background(cfg, version, cfg.get("check_updates", True) and not a.offline)
         gear = load_gear(cfg.get("gear")) or pick_gear(engine, online)
         config(gear=gear["name"])
         notices = check_settings(gear, quiet=True)
+        back.wait(6)                               # still busy after that: it asks the next time the menu comes up
         while gear and gear != "restart":
             try:
                 gear = menu(engine, gear, online, back, notices)

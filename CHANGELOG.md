@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+- No more Updates menu. At every start it looks for a new Tone Wizard, AI model file and fretwire by itself, and asks yes or no for each new one.
+- If you say no to a new Tone Wizard, it asks again the next day. If you say no to an AI model file or fretwire, it stays quiet until there is a newer one.
+
 ## 0.2.6
 - Tone Wizard stays on the subject: guitar tones, gear and the HX Stomp. Anything else gets a short no and changes nothing.
 - If what you typed does not look like a song, it asks before it searches the web. You can always say that it is one.

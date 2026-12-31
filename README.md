@@ -90,7 +90,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 
 ![Settings that suit your rig](docs/settings.png)
 
-**Updates** (menu 5). Once a day it looks for a new Tone Wizard, a newer file of your AI model, and a new fretwire if you use it. It never installs anything without asking; fretwire you install yourself.
+**Updates.** At every start it looks for a new Tone Wizard, a newer file of your AI model, and a new fretwire if you use it. If there is something new, it asks you yes or no. It never installs anything without your yes; fretwire you install yourself, and it offers to open the download page.
 
 **Words to type while you work on a preset**
 
@@ -109,7 +109,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 - **It sounds thin or weak.** Run the settings check (menu 3). For most guitars, Input Level must be "Inst".
 - **It does not sound like the record.** Tell it what is off. It gets you close, not perfect, and what it finds on the web can be wrong.
 - **An effect is missing.** The pedal has limited room. Ask for it ("add a reverb") and it makes space.
-- **It is slow.** Pick a smaller AI model (menu 6).
+- **It is slow.** Pick a smaller AI model (menu 5).
 - **Something broke.** Run the installer again and choose Repair.
 - **Remove it.** Run the installer again and choose Remove. It asks whether to keep your rigs and presets.
 
