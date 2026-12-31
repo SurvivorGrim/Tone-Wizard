@@ -96,6 +96,7 @@ Say what you hear in your own words. Every version is kept, and `undo` takes bac
 
 | Word | What it does |
 |---|---|
+| `done` | the tone is good, back to the main menu |
 | `show` | all knobs, per snapshot |
 | `undo` | take back the last change |
 | `send` | put it on the pedal |

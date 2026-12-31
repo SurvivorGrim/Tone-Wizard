@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.8
+- Type `done` when the tone is good to go back to the main menu. If you only say something like "perfect!", it asks whether you are done.
+
 ## 0.2.7
 - No more Updates menu. At every start it looks for a new Tone Wizard, AI model file and fretwire by itself, and asks yes or no for each new one.
 - If you say no to a new Tone Wizard, it asks again the next day. If you say no to an AI model file or fretwire, it stays quiet until there is a newer one.

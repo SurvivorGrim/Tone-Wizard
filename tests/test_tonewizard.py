@@ -538,6 +538,26 @@ class PedalTests(unittest.TestCase):
         self.assertEqual({k: bool(v) for k, v in R.Rig(s.d["sent"]).snaps[0]["on"].items() if k in ("delay", "reverb")}, {"delay": True, "reverb": True})
         self.assertEqual(self.state()["writes"], 2)
 
+    def test_done_goes_back_to_the_menu(self):
+        s, _ = self.talk(["y"], [])
+        engine = mock.Mock(proc=None)
+        with mock.patch.object(app, "HOME", self.d), mock.patch.object(pedal, "connected", lambda: None):
+            for answers in (["done"], ["Done!"], ["perfect!", ""], ["perfect", "n", "done"], ["that sounds great", "show", "done"]):
+                with mock.patch("builtins.input", side_effect=answers) as typed:
+                    self.assertEqual(app.chat(engine, {"summary": ""}, False, s), "menu", answers)
+                self.assertEqual(typed.call_count, len(answers))
+            s.push(R.apply_edit(s.rig, {"switches": [{"block": "delay", "snapshot": "HEAVY", "on": True}]})[0])
+            with mock.patch("builtins.input", side_effect=["done", "y"]):          # the pedal is behind: offers to write first
+                self.assertEqual(app.chat(engine, {"summary": ""}, False, s), "menu")
+        self.assertFalse(s.behind)
+        engine.ask.assert_not_called()
+
+    def test_only_plain_praise_counts_as_happy(self):
+        for t in ("perfect!", "Perfect", "that's great, thanks!", "ok that sounds awesome", "love it", "nailed it", "it\u2019s perfect"):
+            self.assertTrue(app.happy(t), t)
+        for t in ("perfect, now more gain on the lead", "good but too dark", "not good", "the clean is great", "thanks", "ok", "is it?", "is that good?", ""):
+            self.assertFalse(app.happy(t), t)
+
     def test_unsent_version_is_offered_again(self):
         on = {"switches": [{"block": "delay", "snapshot": "HEAVY", "on": True}]}
         s, _ = self.talk(["y", "delay on the heavy one", "n", "still no delay on the heavy one", "y"], [on, dict(on, reply="I turned it on.")])

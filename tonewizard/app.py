@@ -16,6 +16,7 @@ HOME = os.environ.get("TONEWIZARD_HOME") or os.path.dirname(os.path.dirname(os.p
 VERSION_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION")
 HELP = """Just talk: "the lead is too fizzy", "more delay on the intro", "swap the clean amp for a Vox", "why that amp?"
 Or type one of these words:
+  done    the tone is good, back to the main menu
   show    all knobs, per snapshot            undo   take back the last change
   send    put it on the pedal                file   where the preset file is
   new     another song                       open   another preset: yours, on the pedal, or a file
@@ -460,12 +461,34 @@ def new_name(said):
     return R.preset_name(m[1].strip(" \"'"))
 
 
+PRAISE = re.compile(r"(?:(?:ok|okay|yes|yeah|yep|wow|man|oh|and|it|its|it's|that|that's|thats|this|is|sounds?|the|tone|just|so|really|very|now|all|"
+                    r"perfect|perfection|great|good|awesome|amazing|excellent|killer|sick|nice|nailed|love|i|you|thanks|thank|cool|beautiful|fantastic)\b[\s,.!]*)+", re.I)
+HAPPY = re.compile(r"\b(perfect|perfection|great|good|awesome|amazing|excellent|killer|sick|nice|nailed|love|beautiful|fantastic)\b", re.I)
+
+
+def happy(said):
+    """Nothing but praise, like "perfect!" or "that sounds great". Any other word may be a wish, and goes to the AI."""
+    said = said.strip().replace("\u2019", "'")
+    return bool(PRAISE.fullmatch(said) and HAPPY.search(said))
+
+
+def finish(s):
+    """The player likes it. True = back to the menu, False = something is still open."""
+    if s.behind:
+        ui.warn("Your pedal still has an older version of this preset.")
+        send(s)
+        if s.said:                                      # a change typed at the write question
+            return False
+    ui.ok("%s is saved. To work on it again: Edit a preset, in the main menu." % s.rig.d["name"])
+    return True
+
+
 def chat(engine, gear, online, s=None):
     """Returns "menu" or "quit"."""
     while True:
         if s is None:
             s = new_song(engine, gear, online)
-            ui.wizard("Have a play, then tell me what you hear. Type help for the magic words.")
+            ui.wizard("Have a play, then tell me what you hear. Type done when the tone is good, or help for all the magic words.")
         said, s.said = s.said or ui.ask("You"), ""
         cmd = said.lower().strip(" /.!")
         if not cmd:
@@ -475,6 +498,17 @@ def chat(engine, gear, online, s=None):
                 return "quit"
             if cmd in ("menu", "back", "home"):
                 return "menu"
+            if cmd in ("done", "finished", "i'm done", "im done", "all done"):
+                if finish(s):
+                    return "menu"
+                continue
+            if happy(said):
+                a = ui.yes_or_text("Glad you like it! Done with this one? Or type what to change next.", True)
+                if a is True and finish(s):
+                    return "menu"
+                if a not in (True, False):
+                    s.said = a
+                continue
             if cmd in ("help", "?"):
                 for l in HELP.splitlines():
                     ui.out("  " + l)
