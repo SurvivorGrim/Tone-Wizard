@@ -317,12 +317,19 @@ def make_preset(engine, gear, song, artist, wishes, online):
 def new_song(engine, gear, online):
     ui.head("New preset")
     slot = ask_slot()
-    song = ""
-    while not song:
-        song = ui.ask("Which song?")
-    two = brain.split_song(song)
-    song, artist = brain.song_names(song, ui.ask("By which artist?", two[1] if two else ""))
-    wishes = ui.ask("Anything special? For example: only the solo, live version, no delay (Enter to skip)")
+    while True:
+        song = ""
+        while not song:
+            song = ui.ask("Which song?")
+        two = brain.split_song(song)
+        song, artist = brain.song_names(song, ui.ask("By which artist?", two[1] if two else ""))
+        wishes = ui.ask("Anything special? For example: only the solo, live version, no delay (Enter to skip)")
+        is_song, about_sound = brain.check_request(engine, song, artist, wishes)
+        if not is_song and not ui.yes("\"%s\" does not look like a song to me. Is it really one?" % song, False):
+            continue
+        if not about_sound and not ui.yes("\"%s\" does not look like a wish for a guitar tone. Use it anyway?" % wishes, False):
+            wishes = ""
+        break
     x = make_preset(engine, gear, song, artist, wishes, online)
     rig, plan = x["rig"], x["plan"]
     song, artist = x["song"], x["artist"]
@@ -424,6 +431,9 @@ def open_old():
 def tweak(engine, s, gear, said):
     rig = s.rig
     new, log, no, reply = brain.think_edit(engine, rig, gear, s.d["talk"], said, s.d.get("sent"))
+    if reply == brain.OFF_TOPIC:                        # not kept, so it cannot colour the next answers
+        ui.wizard(reply)
+        return
     s.d["talk"] += [["PLAYER", said], ["WIZARD", reply + (" [changed: %s]" % "; ".join(log) if log else "")]]
     s.d["talk"] = s.d["talk"][-20:]
     ui.wizard(reply)

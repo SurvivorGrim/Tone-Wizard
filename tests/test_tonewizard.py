@@ -214,6 +214,41 @@ class EditTests(unittest.TestCase):
         self.assertEqual(brain.think_edit(engine, self.r, {}, [], "why that pedal?")[3], blank["reply"])
         self.assertIn("nothing left to change", brain.think_edit(engine, self.r, {}, [], "why is there no delay?")[3])
 
+    def test_other_subjects_change_nothing(self):
+        engine = mock.Mock(**{"ask.return_value": {"topic": "unrelated", "about": "something else"}})
+        new, log, no, reply = brain.think_edit(engine, self.r, {}, [], "write me a poem")
+        self.assertEqual((new.d, log, no, reply), (self.r.d, [], [], brain.OFF_TOPIC))
+        answer = {"topic": "guitar", "models": [], "switches": [], "knobs": [], "names": [], "reply": "Tens."}
+        unsure = mock.Mock(**{"ask.side_effect": [{"topic": "unrelated"}, {"about": "music or gear"}, answer]})
+        self.assertEqual(brain.think_edit(unsure, self.r, {}, [], "which strings?")[3], "Tens.")       # a no needs a second look
+        other = brain.answer_schema(self.r)["anyOf"][1]
+        self.assertEqual((list(other["properties"]), other["additionalProperties"]), (["topic"], False))      # no room for text
+        s = mock.Mock(rig=self.r, d={"talk": []})
+        with mock.patch.object(app, "send") as send, mock.patch.object(ui, "wizard") as wizard:
+            app.tweak(engine, s, {}, "write me a poem")
+        wizard.assert_called_once_with(brain.OFF_TOPIC)
+        self.assertEqual((s.d["talk"], s.push.called, send.called), ([], False, False))
+
+    def test_not_a_song_is_asked_again_before_any_search(self):
+        def run(answers, yes, checks):
+            made = mock.Mock(side_effect=InterruptedError)
+            engine = mock.Mock(**{"ask.side_effect": [{"song": a, "wishes": b} for a, b in checks]})
+            with mock.patch.object(app, "ask_slot", return_value=0), mock.patch.object(ui, "ask", side_effect=answers), \
+                    mock.patch.object(ui, "yes", return_value=yes), mock.patch.object(app, "make_preset", made):
+                self.assertRaises(InterruptedError, app.new_song, engine, {}, True)
+            self.assertEqual(made.call_count, 1)
+            return made.call_args[0][2:5]
+        self.assertEqual(run(["write code", "", "", "My Hero", "Foo Fighters", "live"], False, [("other", "fine"), ("music", "fine")]), ("My Hero", "Foo Fighters", "live"))
+        self.assertEqual(run(["Odd Name", "Us", ""], True, [("other", "other")]), ("Odd Name", "Us", ""))
+        self.assertEqual(run(["Odd Name", "Us", "small gig"], True, [("other", "other")]), ("Odd Name", "Us", "small gig"))       # the player knows better
+        self.assertEqual(run(["My Hero", "Foo Fighters", "write code"], False, [("music", "other")]), ("My Hero", "Foo Fighters", ""))
+
+    def test_no_invented_button_presses(self):
+        for bad in ("To reset it, hold down the B and C footswitches while powering on.", "Press the **send** button on the pedal.", "This restores the factory settings."):
+            self.assertEqual(brain.no_buttons("Sure. " + bad).split(" For the buttons")[0], "Sure.")
+        for fine in ("Type send to write it to the pedal.", "I turned the Drive knob down. Hold a chord and listen.", "I switched the delay off. It pushes the mids."):
+            self.assertEqual(brain.no_buttons(fine), fine)
+
     def test_introduction_matches_the_preset(self):
         self.r.remove("reverb")
         self.assertEqual(brain.true_words("A hot amp. The plate reverb adds size. Enjoy.", self.r), "A hot amp. Enjoy.")

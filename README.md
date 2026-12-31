@@ -119,7 +119,7 @@ Your rig, your presets and what you type stay on your computer. If you allow web
 
 ## For tinkerers
 
-`bash tests/run.sh` runs the tests without a pedal, AI or internet. `tools/try_songs.py` and `tools/try_tweaks.py` compare AI models. `tools/build_catalog.py` rebuilds the model lists from your own HX Edit install.
+`bash tests/run.sh` runs the tests without a pedal, AI or internet. `tools/try_songs.py`, `tools/try_tweaks.py` and `tools/try_offtopic.py` compare AI models. `tools/build_catalog.py` rebuilds the model lists from your own HX Edit install.
 
 Tone Wizard is not connected to Line 6 or Yamaha Guitar Group. HX Stomp, Helix and all amp and pedal names are trademarks of their owners and only describe the sounds. The AI engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT); the models are Qwen (Apache 2.0).
 

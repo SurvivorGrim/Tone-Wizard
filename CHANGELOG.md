@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+- Tone Wizard stays on the subject: guitar tones, gear and the HX Stomp. Anything else gets a short no and changes nothing.
+- If what you typed does not look like a song, it asks before it searches the web. You can always say that it is one.
+- It no longer describes button presses on the pedal, because the AI can get those wrong. It points to the manual.
+
 ## 0.2.5
 - The update check also tells you when there is a new version of fretwire, the program that writes to the pedal.
 
